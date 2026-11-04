@@ -35,6 +35,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase } from "@/lib/supabase";
+import { paged } from "@/lib/paged";
 
 // ─────────────────────────────────────────────────────────────
 // TYPES
@@ -253,28 +254,40 @@ export async function getBalances(): Promise<AccountBalance[]> {
 export async function getTransactions(
   filters: TransactionFilters = {},
 ): Promise<AccountTransaction[]> {
-  let query = supabase
-    .from("account_transactions")
-    .select("id, txn_date, type, amount, from_account_id, to_account_id, note, booking_payment_id, category_id, revenue_category_id, expense_item_id, employee_id, payee, carried_forward_from, created_by, created_at, edited_at, edited_by, deleted_at, deleted_by, loans(lender_name)")
-    .order("txn_date", { ascending: false })
-    .order("created_at", { ascending: false });
+  // Paged (2026-11-03): PostgREST silently caps un-paginated selects at
+  // 1,000 rows, DESC-ordered — so a wide range dropped the OLDEST ledger
+  // rows and the P&L's combined Sep–Oct revenue lost ৳824,074 of September
+  // while each monthly view looked correct. paged() fetches 1,000-row
+  // chunks until a short page; .order("id") is the stable tiebreaker so
+  // rows can't repeat or vanish across page boundaries. Same shape and
+  // ordering for callers — just complete.
+  const build = (a: number, b: number) => {
+    let query = supabase
+      .from("account_transactions")
+      .select("id, txn_date, type, amount, from_account_id, to_account_id, note, booking_payment_id, category_id, revenue_category_id, expense_item_id, employee_id, payee, carried_forward_from, created_by, created_at, edited_at, edited_by, deleted_at, deleted_by, loans(lender_name)")
+      .order("txn_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id");
 
-  // Soft-deleted rows are invisible by default. Audit/forensic views can opt
-  // in via filters.includeDeleted = true.
-  if (!filters.includeDeleted) query = query.is("deleted_at", null);
+    // Soft-deleted rows are invisible by default. Audit/forensic views can opt
+    // in via filters.includeDeleted = true.
+    if (!filters.includeDeleted) query = query.is("deleted_at", null);
 
-  if (filters.fromDate) query = query.gte("txn_date", filters.fromDate);
-  if (filters.toDate)   query = query.lte("txn_date", filters.toDate);
+    if (filters.fromDate) query = query.gte("txn_date", filters.fromDate);
+    if (filters.toDate)   query = query.lte("txn_date", filters.toDate);
 
-  const { data, error } = await query;
+    return query.range(a, b);
+  };
 
-  if (error) {
+  try {
+    const data = await paged<AccountTransactionRow>(build as Parameters<typeof paged<AccountTransactionRow>>[0]);
+    return data.map(mapTransaction);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.error("──────────── [getTransactions] FAILED ────────────");
-    console.error("  message:", error.message, "| code:", error.code);
-    throw new Error(`[getTransactions] ${error.message}`);
+    console.error("  message:", message);
+    throw new Error(`[getTransactions] ${message}`);
   }
-
-  return (data as AccountTransactionRow[]).map(mapTransaction);
 }
 
 // ─────────────────────────────────────────────────────────────

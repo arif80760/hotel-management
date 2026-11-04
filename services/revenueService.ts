@@ -49,6 +49,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase } from "@/lib/supabase";
+import { paged } from "@/lib/paged";
 
 // ─────────────────────────────────────────────────────────────
 // TYPES
@@ -103,13 +104,9 @@ export async function getRevenues(filters: RevenueFilters = {}): Promise<Revenue
   if (filters.fromDate) query = query.gte("txn_date", filters.fromDate);
   if (filters.toDate)   query = query.lte("txn_date", filters.toDate);
 
-  const { data, error } = await query;
-
-  if (error) {
-    console.error("──────────── [getRevenues] FAILED ────────────");
-    console.error("  message:", error.message, "| code:", error.code);
-    throw new Error(`[getRevenues] ${error.message}`);
-  }
+  // Paged (2026-11-03 cap incident): same rule as every date-window select;
+  // paged() throws with the Supabase message on failure.
+  const data = await paged<Record<string, unknown>>((a, b) => query.order("id").range(a, b) as never);
 
   type Row = {
     id: string;
@@ -141,19 +138,15 @@ export async function getRevenues(filters: RevenueFilters = {}): Promise<Revenue
  * autocomplete (tenant names recur, rent is monthly).
  */
 export async function getDistinctRevenuePayees(): Promise<string[]> {
-  const { data, error } = await supabase
+  const data = await paged<{ payee: string | null }>((a, b) => supabase
     .from("account_transactions")
     .select("payee")
     .eq("type", "revenue_in")
     .is("booking_payment_id", null)
     .not("payee", "is", null)
-    .is("deleted_at", null);
-
-  if (error) {
-    console.error("──────────── [getDistinctRevenuePayees] FAILED ────────────");
-    console.error("  message:", error.message, "| code:", error.code);
-    throw new Error(`[getDistinctRevenuePayees] ${error.message}`);
-  }
+    .is("deleted_at", null)
+    .order("id")
+    .range(a, b));
 
   const seen = new Set<string>();
   for (const row of (data ?? []) as Array<{ payee: string | null }>) {

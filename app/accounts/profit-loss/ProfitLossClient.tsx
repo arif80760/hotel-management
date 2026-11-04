@@ -171,6 +171,9 @@ export default function ProfitLossClient({ oswaldFamily, archivoFamily }:{ oswal
               <div style={lbl}>Net profit</div>
               <div style={bigNum(netProfit>=0?C.green:C.red)}>{netProfit<0?"-":""}{taka(netProfit)}</div>
               <div style={{fontSize:11.5,marginTop:8,color:C.mut}}><span style={{color:C.green}}>▲</span> <b style={{color:C.green,fontWeight:600}}>{margin.toFixed(1)}%</b> margin</div>
+              {/* The formula in one visible line (2026-11-03): without this, a
+                  period with refunds reads as "revenue − expenses − mystery". */}
+              {refunds>0 && <div style={{fontSize:11.5,marginTop:4,color:C.mut}}>less refunds {taka(refunds)}</div>}
             </div>
             <div style={card}>
               <div style={lbl}>Retained profit</div>

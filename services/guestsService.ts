@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase }           from "@/lib/supabase";
+import { paged } from "@/lib/paged";
 import type { MockGuest }     from "@/lib/mockData";
 
 // ─────────────────────────────────────────────────────────────
@@ -56,12 +57,14 @@ function mapGuest(row: GuestRow): MockGuest {
  * Fetch all guest profiles from Supabase, ordered alphabetically.
  */
 export async function getAllGuests(): Promise<MockGuest[]> {
-  const { data, error } = await supabase
+  // Paged (2026-11-03 cap incident): 1,343 guests today — already over the
+  // 1,000-row cap; the Guests page silently lacked ~343 rows.
+  const data = await paged<Record<string, unknown>>((a, b) => supabase
     .from("guests")
     .select("*")
-    .order("name");
-
-  if (error) throw error;
+    .order("name")
+    .order("id")
+    .range(a, b) as never);
   return (data as GuestRow[]).map(mapGuest);
 }
 

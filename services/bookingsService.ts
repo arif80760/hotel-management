@@ -20,6 +20,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase }             from "@/lib/supabase";
+import { paged } from "@/lib/paged";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deriveBookingSpan }    from "@/lib/bookingSpan";
 import { activeRooms }          from "@/lib/bookingRooms";
@@ -385,12 +386,15 @@ export { derivePaymentStatus };
  * Returns the most recent bookings first.
  */
 export async function getAllBookings(): Promise<MockBooking[]> {
-  const { data, error } = await supabase
+  // Paged (2026-11-03 cap incident): 1,349 bookings today — the un-paginated
+  // select was ALREADY over PostgREST's 1,000-row cap, so the app silently
+  // lacked the oldest ~349 bookings. .order("id") is the stable tiebreaker.
+  const data = await paged<Record<string, unknown>>((a, b) => supabase
     .from("bookings")
     .select(BOOKING_SELECT)
-    .order("created_at", { ascending: false });
-
-  if (error) throw error;
+    .order("created_at", { ascending: false })
+    .order("id")
+    .range(a, b) as never);
   return (data as BookingRow[]).map(mapBooking);
 }
 
@@ -2689,18 +2693,22 @@ export async function getBookingPaymentMap(
   const result = new Map<string, { bookingRef: string; method: PaymentMethod }>();
   if (paymentIds.length === 0) return result;
 
-  // Step 1 — payments → booking_id + method (flat select, no nested embed)
-  const { data: pays, error: payErr } = await supabase
-    .from("payments")
-    .select("id, method, booking_id")
-    .in("id", paymentIds);
-
-  if (payErr) {
-    console.error("[getBookingPaymentMap] payments fetch FAILED:", payErr.message, "| code:", payErr.code);
-    throw new Error(`[getBookingPaymentMap] ${payErr.message}`);
+  // Step 1 — payments → booking_id + method (flat select, no nested embed).
+  // Chunked .in() (2026-11-03 cap incident): the caller's id list can exceed
+  // 1,000 (Cashbook passes every visible transaction's payment id), which
+  // both trips the row cap and risks URL-length limits.
+  const rows: Array<{ id: string; method: string; booking_id: string | null }> = [];
+  for (let i = 0; i < paymentIds.length; i += 500) {
+    const { data: pays, error: payErr } = await supabase
+      .from("payments")
+      .select("id, method, booking_id")
+      .in("id", paymentIds.slice(i, i + 500));
+    if (payErr) {
+      console.error("[getBookingPaymentMap] payments fetch FAILED:", payErr.message, "| code:", payErr.code);
+      throw new Error(`[getBookingPaymentMap] ${payErr.message}`);
+    }
+    rows.push(...((pays ?? []) as Array<{ id: string; method: string; booking_id: string | null }>));
   }
-
-  const rows = (pays ?? []) as Array<{ id: string; method: string; booking_id: string | null }>;
 
   // Step 2 — booking_id → booking_ref
   const bookingIds = Array.from(new Set(rows.map((r) => r.booking_id).filter((x): x is string => !!x)));

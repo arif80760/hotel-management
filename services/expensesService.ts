@@ -32,6 +32,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase } from "@/lib/supabase";
+import { paged } from "@/lib/paged";
 import { ACCOUNT_IDS } from "@/services/accountsService";
 
 // ─────────────────────────────────────────────────────────────
@@ -104,13 +105,10 @@ export async function getExpenses(filters: ExpenseFilters = {}): Promise<Expense
   if (filters.fromDate) query = query.gte("txn_date", filters.fromDate);
   if (filters.toDate)   query = query.lte("txn_date", filters.toDate);
 
-  const { data, error } = await query;
-
-  if (error) {
-    console.error("──────────── [getExpenses] FAILED ────────────");
-    console.error("  message:", error.message, "| code:", error.code);
-    throw new Error(`[getExpenses] ${error.message}`);
-  }
+  // Paged (2026-11-03 cap incident): 983 manual expense rows today — the
+  // 1,000-row PostgREST cap is weeks away for the all-time window. paged()
+  // throws with the Supabase message on failure.
+  const data = await paged<Record<string, unknown>>((a, b) => query.order("id").range(a, b) as never);
 
   type Row = {
     id: string;
@@ -146,19 +144,15 @@ export async function getExpenses(filters: ExpenseFilters = {}): Promise<Expense
  * Empty array if nothing recorded yet.
  */
 export async function getDistinctPayees(): Promise<string[]> {
-  const { data, error } = await supabase
+  const data = await paged<{ payee: string | null }>((a, b) => supabase
     .from("account_transactions")
     .select("payee")
     .eq("type", "expense_out")
     .is("booking_payment_id", null)
     .not("payee", "is", null)
-    .is("deleted_at", null);
-
-  if (error) {
-    console.error("──────────── [getDistinctPayees] FAILED ────────────");
-    console.error("  message:", error.message, "| code:", error.code);
-    throw new Error(`[getDistinctPayees] ${error.message}`);
-  }
+    .is("deleted_at", null)
+    .order("id")
+    .range(a, b));
 
   const seen = new Set<string>();
   for (const row of (data ?? []) as Array<{ payee: string | null }>) {
