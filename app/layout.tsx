@@ -19,7 +19,8 @@
 //   the user is authenticated and not on /login.
 
 import type { Metadata } from "next";
-import { Geist, Noto_Sans_Bengali } from "next/font/google";
+import { Geist } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import AppShell from "@/components/AppShell";
@@ -29,10 +30,19 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-const notoSansBengali = Noto_Sans_Bengali({
+// Noto Sans Bengali is self-hosted (2026-11-30). Google Fonts began serving
+// this family with font URLs that Turbopack's next/font/google cannot
+// resolve ("next/font/google queries have exactly one entry"), which failed
+// every Vercel build. Same family, weights, CSS variable and display as the
+// old Google config; Latin text still renders in Geist first.
+// Files: Fontsource 5.3.0 (@fontsource/noto-sans-bengali), bengali subset,
+// SIL OFL 1.1 — see app/fonts/NotoSansBengali-OFL.txt.
+const notoSansBengali = localFont({
+  src: [
+    { path: "./fonts/noto-sans-bengali-bengali-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/noto-sans-bengali-bengali-600-normal.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-noto-bengali",
-  subsets: ["bengali"],
-  weight: ["400", "600"],
   display: "swap",
 });
 
