@@ -7,11 +7,12 @@
 // card updates instantly when a booking changes a room's status.
 // Clicking a card navigates to /bookings?room=<number>.
 
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useHotel, type RoomStatus, type Room, type Booking, type BookingStatus } from "@/contexts/HotelContext";
 import { deriveRoomStatusForDate, localDateToISO, TODAY_ISO } from "@/lib/roomStatus";
 import { ROOM_BLOCKING_STATUSES } from "@/lib/availability";
+import DatePickerPopover from "@/components/DatePickerPopover";
 
 // ── Status colour config — single source of truth ────────────
 type BoardStatus = RoomStatus | "DepartsToday";
@@ -120,13 +121,6 @@ export default function RoomBoard() {
     setSelectedDate(localDateToISO(d));
   }
 
-  const dateInputRef = useRef<HTMLInputElement>(null);
-
-  function handleDatePick(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.value;
-    if (picked) setSelectedDate(picked);
-  }
-
   // Derive display status for every room on the selected date
   const roomsWithDerivedStatus = useMemo(
     () => rooms.map(r => ({
@@ -210,27 +204,12 @@ export default function RoomBoard() {
           <span className={`text-[13.5px] font-semibold ${isToday ? "text-slate-700" : "text-violet-700"}`}>
             {isToday ? `Today — ${displayDate}` : displayDate}
           </span>
-          {/* Calendar picker button */}
-          <button
-            onClick={() => dateInputRef.current?.showPicker?.() ?? dateInputRef.current?.click()}
-            title="Jump to date"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-              <line x1="16" y1="2" x2="16" y2="6"/>
-              <line x1="8" y1="2" x2="8" y2="6"/>
-              <line x1="3" y1="10" x2="21" y2="10"/>
-            </svg>
-          </button>
-          {/* Hidden date input — triggered by the button above */}
-          <input
-            ref={dateInputRef}
-            type="date"
+          {/* Calendar picker — anchored popover (replaced the hidden native
+              date input, whose picker opened at the bottom of the board) */}
+          <DatePickerPopover
             value={selectedDate}
-            onChange={handleDatePick}
-            className="absolute opacity-0 pointer-events-none w-0 h-0"
-            aria-label="Jump to date"
+            onChange={setSelectedDate}
+            todayISO={TODAY_ISO}
           />
           <button
             onClick={() => setSelectedDate(TODAY_ISO)}
