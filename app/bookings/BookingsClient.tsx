@@ -4683,7 +4683,10 @@ export default function BookingsClient({ initialRoom }: Props) {
                                 : "text-indigo-500 bg-indigo-50 border-indigo-200 hover:bg-indigo-100 hover:text-indigo-700"
                             }`}
                           >
-                            ⋯
+                            {/* Inline SVG, not the ⋯ glyph: uncovered codepoints fall back
+                                to arbitrary system fonts (U+22EF rendered as a CJK char on
+                                one device, Dec 6). Icons are SVG only. */}
+                            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="w-[18px] h-[18px]"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
                           </button>
                           {actionMenuFor === b.id && (
                             <div

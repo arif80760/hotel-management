@@ -1378,7 +1378,7 @@ export default function CashbookClient({
                           title={`Carried forward from ${r.carriedFrom} — that day was already closed when this was recorded`}
                           className="flex-shrink-0 mr-2 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 whitespace-nowrap"
                         >
-                          ↩ {carriedFromLabel(r.carriedFrom)}
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline w-2.5 h-2.5 mr-1 align-[-1px]"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>{carriedFromLabel(r.carriedFrom)}
                         </span>
                       )}
                       <span style={{ fontFamily: oswaldFamily, fontWeight: 600 }} className={`tabular-nums whitespace-nowrap flex-shrink-0 text-[13px] sm:text-[15px] ${r.color}`}>{r.sign}{formatBdt(r.amount)}</span>
@@ -1673,7 +1673,7 @@ export default function CashbookClient({
                                   title={`Carried forward from ${t.carriedForwardFrom} — that day was already closed when this was recorded`}
                                   className="text-[10.5px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 whitespace-nowrap"
                                 >
-                                  ↩ carried from {carriedFromLabel(t.carriedForwardFrom)}
+                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline w-2.5 h-2.5 mr-1 align-[-1px]"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>carried from {carriedFromLabel(t.carriedForwardFrom)}
                                 </span>
                               )}
                               {/* Room revenue: room number(s) + booking ref, resolved via

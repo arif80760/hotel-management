@@ -148,7 +148,7 @@ export default function CashbookReportClient({ report }: { report: ReportData })
               called out on paper, not only on screen. */}
           {report.carriedCount > 0 && (
             <p className="mt-2 text-[11px] text-sky-800">
-              ↩ {report.carriedCount} transaction{report.carriedCount === 1 ? "" : "s"} totalling
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline w-2.5 h-2.5 mr-1 align-[-1px]"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>{report.carriedCount} transaction{report.carriedCount === 1 ? "" : "s"} totalling
               ৳{formatAmount(report.carriedTotal)} {report.carriedCount === 1 ? "was" : "were"} carried
               in from a previous, already-closed day (marked below). Each row's note records when the
               money actually moved.
@@ -182,7 +182,7 @@ export default function CashbookReportClient({ report }: { report: ReportData })
                           {r.label}
                           {r.carriedFrom && (
                             <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap align-middle">
-                              ↩ carried from {carriedFromLabel(r.carriedFrom)}
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline w-2.5 h-2.5 mr-1 align-[-1px]"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>carried from {carriedFromLabel(r.carriedFrom)}
                             </span>
                           )}
                         </td>
