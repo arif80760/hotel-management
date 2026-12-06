@@ -1,0 +1,61 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 2026-12-06 — Function ACL lockdown: revoke default PUBLIC EXECUTE.
+-- RECORD OF LIVE STATE — applied by Arif in the Supabase SQL editor on
+-- 2026-12-06 ~19:15 Dhaka and probe-verified the same evening.
+--
+-- Security audit findings 1, 2 and 9 (2026-12-06): Postgres grants EXECUTE
+-- on functions to PUBLIC by default, and PostgREST exposes public-schema
+-- functions at /rest/v1/rpc/*. Probes with ONLY the anon key (which ships
+-- in every visitor's JS bundle) reached post-auth errors inside
+-- checkout_booking, disburse_refund and mark_booking_no_show (SECURITY
+-- DEFINER → RLS bypassed → would have EXECUTED with a real id), passed
+-- reopen_latest_day_close's admin gate (its auth.uid() IS NULL service
+-- exemption also matches anon — only the latest-date check stopped the
+-- probe), and successfully called next_voucher_number (the audit probe
+-- itself consumed sequence value EV-2026-1309 — that voucher gap is
+-- audit-caused and harmless; the voucher loop tolerates gaps).
+-- A per-function REVOKE ... FROM anon alone is INSUFFICIENT: anon inherits
+-- PUBLIC's grant (proven live on reopen_latest_day_close, which had anon
+-- revoked but was still anon-callable via PUBLIC).
+--
+-- Applied block:
+
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
+GRANT  EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated, service_role;
+
+-- New functions must never rely on the default again:
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+-- Note: the two intentionally-public anon surfaces, if ever needed again
+-- (check_public_availability, list_public_categories), now require an
+-- explicit GRANT EXECUTE ... TO anon — none is granted as of this writing.
+-- btree_gist's gbt_* internals keep their extension-managed ACLs; accepted.
+--
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Verification (2026-12-06, anon-key probes, nonexistent UUIDs):
+--   checkout_booking        → 401 42501 permission denied for function
+--   disburse_refund         → 401 42501 permission denied for function
+--   mark_booking_no_show    → 401 42501 permission denied for function
+--   reopen_latest_day_close → 401 42501 permission denied for function
+--   next_voucher_number     → 401 42501 permission denied for function
+-- (Pre-lockdown, the same probes returned post-auth P0001 errors / a live
+-- voucher number.)
+--
+-- Exploitation check (same evening, read-only):
+--   • day_closes Oct 5 → Dec 5: 62 closes, no day closed twice, no missing
+--     business day, no odd-hour closed_at (all mid-afternoon/evening Dhaka).
+--   • activity_log day_reopened events: FIVE, all by admin H M Tanvir
+--     (4077b154…): Nov 9, Nov 18, Nov 19, Nov 20, Dec 2 — each reasoned
+--     "mistake"/"my mistake", each day re-closed the same evening. All
+--     authenticated admin actions through the RPC; no anonymous or
+--     unknown-actor events. (Arif's Oct 5 reopen was the pre-RPC manual
+--     one-off, so it correctly has no activity row.)
+--   • checkout/cancel transitions (last 1,000 events): zero with a null or
+--     unknown actor_id.
+--   Conclusion: no evidence the pre-lockdown exposure was ever exploited.
+--
+-- Still OPEN from the audit (separate reviewed blocks to come):
+--   reopen gate tightened beyond uid-NULL exemption; search_path pins on 5
+--   DEFINER functions; profiles INSERT role guard; v_* view grants to
+--   authenticated; SMS resend cooldown.
+-- ─────────────────────────────────────────────────────────────────────────────
