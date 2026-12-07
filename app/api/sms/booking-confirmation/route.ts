@@ -124,6 +124,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: "skipped", reason: "already_sent", ...l });
     }
 
+    // ── Resend guard (2026-12-07, security audit finding 6) ──
+    // Resends retry FAILED/SKIPPED attempts (a 'sent' row hard-blocks both
+    // paths above), and were previously unbounded for any staff token —
+    // cost + guest-spam risk. Admins resend freely; staff wait 10 minutes
+    // per booking since the LAST attempt of any status.
+    if (isResend && profile.role !== "admin") {
+      const { data: lastTry } = await adminClient
+        .from("sms_log").select("created_at")
+        .eq("booking_id", bk.id)
+        .order("created_at", { ascending: false })
+        .limit(1).maybeSingle();
+      const COOLDOWN_MS = 10 * 60 * 1000;
+      if (lastTry) {
+        const since = Date.now() - new Date(lastTry.created_at).getTime();
+        if (since < COOLDOWN_MS) {
+          const waitMin = Math.ceil((COOLDOWN_MS - since) / 60000);
+          return NextResponse.json(
+            { status: "skipped", reason: "cooldown",
+              error: `Last SMS attempt for this booking was under 10 minutes ago — try again in ~${waitMin} min, or ask an admin.` },
+            { status: 429 },
+          );
+        }
+      }
+    }
+
     // ── Skip guards ──
     const provider = getSmsProvider();
     if (!provider) {
