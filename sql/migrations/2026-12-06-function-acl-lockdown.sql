@@ -29,6 +29,10 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLI
 -- Note: the two intentionally-public anon surfaces, if ever needed again
 -- (check_public_availability, list_public_categories), now require an
 -- explicit GRANT EXECUTE ... TO anon — none is granted as of this writing.
+-- UPDATE 2026-12-16: that omission broke the public website's live
+-- availability for ten days. Re-granted in
+-- 2026-12-16-public-rpc-anon-grants.sql — keep those two GRANTs whenever
+-- either function is recreated.
 -- btree_gist's gbt_* internals keep their extension-managed ACLs; accepted.
 --
 -- ─────────────────────────────────────────────────────────────────────────────
