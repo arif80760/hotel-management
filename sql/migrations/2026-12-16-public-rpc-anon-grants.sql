@@ -1,0 +1,44 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 2026-12-16 — Re-grant anon EXECUTE on the two intentionally-public RPCs.
+-- RECORD OF LIVE STATE — applied by Arif in the Supabase SQL editor on
+-- 2026-12-16 ("Success, no rows returned") and probe-verified the same day:
+-- www.albatrossresort.com/api/availability (both modes) back to 200, the
+-- /reservation widget renders live categories, and the front-desk bot's
+-- check_availability tool returns live rooms again.
+--
+-- WHY: the 2026-12-06 function ACL lockdown (correctly) ran
+--   REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon;
+-- and noted that check_public_availability / list_public_categories "now
+-- require an explicit GRANT EXECUTE ... TO anon — none is granted as of this
+-- writing". Nobody re-granted them, so the public website's availability
+-- route (app/api/availability/route.js in albatross-resort, which calls these
+-- RPCs server-side with the ANON key) returned
+--   {"error":"permission denied for function list_public_categories"}
+-- from 2026-12-06 until 2026-12-16 — ten days with the booking widget and the
+-- bot's live-availability path silently broken.
+--
+-- These two functions are the ONLY anon-callable surface by design: both are
+-- SECURITY DEFINER, read-only, and expose nothing but category name / price /
+-- free-room count for a date range. Everything else stays locked down.
+--
+-- RECURRENCE GUARD: `ALTER DEFAULT PRIVILEGES ... REVOKE EXECUTE ON FUNCTIONS
+-- FROM PUBLIC` (Dec 6) means a plain CREATE OR REPLACE keeps existing grants,
+-- but a DROP + CREATE (e.g. to change the return type when a room-category
+-- column is added) silently loses them. So:
+--   1. Any future migration that recreates either function MUST end with the
+--      two GRANT lines below (copy them verbatim).
+--   2. The repo-side source of truth for the full function bodies is NOT yet
+--      committed (grep finds no CREATE FUNCTION for either name under sql/);
+--      pull them from pg_get_functiondef() and add them to
+--      sql/schema/07-functions.sql WITH these grants appended — follow-up.
+--   3. Verification query after any such change (expect 2 rows):
+--        SELECT p.proname
+--          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+--         WHERE n.nspname = 'public'
+--           AND p.proname IN ('check_public_availability','list_public_categories')
+--           AND has_function_privilege('anon', p.oid, 'EXECUTE');
+--
+-- Idempotent: safe to re-run at any time.
+
+GRANT EXECUTE ON FUNCTION public.check_public_availability TO anon;
+GRANT EXECUTE ON FUNCTION public.list_public_categories  TO anon;
