@@ -180,6 +180,7 @@ const navItems: NavItem[] = [
       { label: "MD Fund",            href: "/accounts/md-fund" },
     ],
   },
+  { label: "Employee Sales", href: "/reports/employee-sales", icon: Icons.analytics, activityLog: true },
   { label: "Activity Log", href: "/activity", icon: Icons.activity, activityLog: true },
   { label: "My Profile", href: "/profile",     icon: Icons.profile    },
 ];

@@ -110,9 +110,12 @@ type BookingRow = {
   additional_discount_by:     string | null;
   additional_discount_at:     string | null;
   last_payment_method:        string | null;
+  booked_by_employee_id:      string | null;
   created_at:               string;
   updated_at:               string;
   // ── Joined relations ──────────────────────────────────────
+  // FK join on booked_by_employee_id — to-one, object (same shape as guests)
+  booked_by?: { id: string; full_name: string } | null;
   booking_rooms:          BookingRoomRow[];
   booking_extra_charges:  BookingExtraChargeRow[];
   guests: { id: string; name: string; phone: string; email: string } | null;
@@ -322,6 +325,10 @@ function mapBooking(row: BookingRow): MockBooking {
     additionalDiscountAt:     row.additional_discount_at     ?? undefined,
     lastPaymentMethod: (row.last_payment_method ?? undefined) as
       MockBooking["lastPaymentMethod"],
+
+    // ── Sales attribution (Employee Sales Report) ─────────────
+    bookedByEmployeeId:   row.booked_by_employee_id ?? undefined,
+    bookedByEmployeeName: row.booked_by?.full_name  ?? undefined,
   };
 }
 
@@ -343,7 +350,8 @@ const BOOKING_SELECT = `
     confirmed_at, checked_in_at, checked_out_at, cancelled_at,
     rooms ( room_number, category )
   ),
-  booking_extra_charges ( id, booking_room_id, amount, reason, charge_type, applied_at )
+  booking_extra_charges ( id, booking_room_id, amount, reason, charge_type, applied_at ),
+  booked_by:employees!booked_by_employee_id ( id, full_name )
 `;
 
 // ─────────────────────────────────────────────────────────────
@@ -675,6 +683,7 @@ export async function createBooking(
       p_payment_method:   input.amountPaid > 0 ? input.amountPaidMethod  : null,
       p_recorded_by:      null,
       p_status:           BOOKING_STATUS_TO_DB[input.status] ?? "confirmed",
+      p_booked_by_employee_id: input.bookedByEmployeeId ?? null,
     },
   );
 

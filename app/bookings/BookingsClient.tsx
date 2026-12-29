@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useHotel } from "@/contexts/HotelContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { getActiveEmployeesLite, type EmployeeLite } from "@/services/employeesService";
 import {
   type BookingStatus,
   type BookingRoomStatus,
@@ -207,6 +208,9 @@ type FormData = {
   additionalGuests: AdditionalGuest[];
   amountPaid:       string;   // deposit/payment collected at booking time
   rooms:            RoomFormRow[];
+  /** employees.id for sales credit ("" = unassigned). Preselects the
+   *  signed-in user's employee row; any staff may pick another. */
+  bookedByEmployeeId: string;
 };
 
 /** Flat errors for booking-level fields + per-row errors keyed by RoomFormRow.id. */
@@ -509,6 +513,7 @@ const EMPTY_FORM: FormData = {
   status: "Confirmed", totalGuests: 1, additionalGuests: [],
   amountPaid: "0",
   rooms: [makeEmptyRoomRow()],
+  bookedByEmployeeId: "",
 };
 
 const EMPTY_EDIT_FORM: EditFormData = {
@@ -740,9 +745,11 @@ function calcDiscount(published: number, rate: number, nights: number) {
 // ─────────────────────────────────────────────────────────────
 interface Props {
   initialRoom: string | null;
+  /** Initial search text (?q=) — used by Employee Sales drill-down links. */
+  initialSearch?: string | null;
 }
 
-export default function BookingsClient({ initialRoom }: Props) {
+export default function BookingsClient({ initialRoom, initialSearch = null }: Props) {
   // ── Read ?room= param for auto-highlight (when clicking RoomBoard)
   const searchParams = useSearchParams();
   const roomParam = searchParams.get("room");
@@ -769,6 +776,17 @@ export default function BookingsClient({ initialRoom }: Props) {
   const { user, role } = useAuth();
   const isAdmin = role === "admin";
 
+  // ── Booked By dropdown data (Employee Sales attribution) ─────
+  // Active employees, loaded once per mount; lightweight select (no photos).
+  const [activeEmployees, setActiveEmployees] = useState<EmployeeLite[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    getActiveEmployeesLite()
+      .then(list => { if (!cancelled) setActiveEmployees(list); })
+      .catch(err => console.warn("[BookingsClient] active-employee list failed (Booked By dropdown empty):", err instanceof Error ? err.message : err));
+    return () => { cancelled = true; };
+  }, []);
+
   // Room categories come from the session-level cache in HotelContext —
   // loaded once at sign-in, no per-mount refetch here.
 
@@ -788,9 +806,23 @@ export default function BookingsClient({ initialRoom }: Props) {
     rooms: [{ ...makeEmptyRoomRow(), room: initialRoom ?? "", checkIn: initialRoom ? localTodayISO() : "" }],
   });
   const [errors,       setErrors]       = useState<FormErrors>({});
+
+  // Preselect Booked By = the signed-in user's own employee row whenever the
+  // New Booking form is open and the field is still empty. Only fills a blank
+  // value, so an explicit pick (another employee, or Unassigned after a pick)
+  // is never overwritten; re-runs when the employee list finishes loading.
+  useEffect(() => {
+    if (!formOpen || !user?.id) return;
+    setForm(prev => {
+      if (prev.bookedByEmployeeId) return prev;
+      const mine = activeEmployees.find(e => e.authUserId === user.id);
+      return mine ? { ...prev, bookedByEmployeeId: mine.id } : prev;
+    });
+  }, [formOpen, activeEmployees, user?.id]);
+
   const [successMsg,   setSuccessMsg]   = useState<string>("");
   const [activeFilter, setActiveFilter] = useState<string>("All");
-  const [searchQuery,  setSearchQuery]  = useState<string>("");
+  const [searchQuery,  setSearchQuery]  = useState<string>(initialSearch ?? "");
   const [currentPage,  setCurrentPage]  = useState<number>(1);
   const [dateFrom,        setDateFrom]        = useState<string>(() => dateOffsetISO(-7));
   const [dateTo,          setDateTo]          = useState<string>(() => dateOffsetISO(30));
@@ -1594,7 +1626,7 @@ export default function BookingsClient({ initialRoom }: Props) {
   // reactively whenever editForm.rooms changes.
 
   // ── Core form field handler (booking-level fields only) ────
-  type BookingLevelField = "guest" | "phone" | "email" | "status" | "totalGuests" | "additionalGuests" | "amountPaid";
+  type BookingLevelField = "guest" | "phone" | "email" | "status" | "totalGuests" | "additionalGuests" | "amountPaid" | "bookedByEmployeeId";
   function setField<K extends BookingLevelField>(key: K, value: FormData[K]) {
     setForm(prev => ({ ...prev, [key]: value }));
     if (key === "guest" && errors.guest) setErrors(prev => ({ ...prev, guest: undefined }));
@@ -2440,6 +2472,7 @@ export default function BookingsClient({ initialRoom }: Props) {
       amountPaid:       amountPaidNum,
       amountPaidMethod: bookingPayMethod,
       status:           form.status,
+      bookedByEmployeeId: form.bookedByEmployeeId || null,
     };
 
     // Persist — AWAIT the DB outcome. On rejection the context has already
@@ -3524,6 +3557,28 @@ export default function BookingsClient({ initialRoom }: Props) {
                   >
                     <option value="Confirmed">Confirmed</option>
                     <option value="Checked In">Checked In</option>
+                  </select>
+                </div>
+
+                {/* Booked By — sales-credit attribution (Employee Sales Report).
+                    Preselects the signed-in user's employee row; any staff may
+                    pick another when entering a booking on someone's behalf. */}
+                <div>
+                  <label className="block text-[12px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">
+                    Booked By
+                  </label>
+                  <select
+                    value={form.bookedByEmployeeId}
+                    onChange={e => setField("bookedByEmployeeId", e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-[13.5px] text-slate-800 bg-white border border-slate-200 rounded-lg
+                      focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent transition appearance-none cursor-pointer"
+                  >
+                    <option value="">— Unassigned —</option>
+                    {activeEmployees.map(emp => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.fullName}{emp.designation ? ` (${emp.designation})` : ""}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

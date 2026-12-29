@@ -340,6 +340,12 @@ export type MockBooking = {
   createdAt?:    string;   // when the booking record was first created
   checkedInAt?:  string;   // when status transitioned to "Checked In"
   checkedOutAt?: string;   // when status transitioned to "Checked Out"
+  // ── Sales attribution (Employee Sales Report) ─────────────────────────────
+  // Business attribution: which employee gets sales credit for this booking.
+  // DISTINCT from any created-by/actor record. Null/undefined on the ~2,800
+  // bookings that predate the column → "Unassigned" in the report.
+  bookedByEmployeeId?:   string;   // employees.id UUID
+  bookedByEmployeeName?: string;   // employees.full_name via JOIN (display only)
   // ── Checkout timing (Step 1 — display only) ──────────────────────────────
   actualChargedNights?: number;   // nights charged (same as planned for now)
   lateCheckoutMinutes?: number;   // minutes past scheduled checkout (negative = early)
@@ -446,6 +452,10 @@ export type CreateBookingInput = {
   /** Payment method for the initial deposit (used when amountPaid > 0). */
   amountPaidMethod: PaymentMethod;
   status:           BookingStatus;
+  /** Sales-credit attribution — employees.id of the staff member who took the
+   *  booking (defaults to the signed-in user's employee row in the form;
+   *  any staff may pick another when entering on behalf). Null = unassigned. */
+  bookedByEmployeeId?: string | null;
 };
 
 // ─────────────────────────────────────────────────────────────

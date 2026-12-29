@@ -389,6 +389,7 @@ export function HotelProvider({ children }: { children: ReactNode }) {
       rooms:            optimisticRooms,
       extraCharges:     [],
       createdAt:        new Date().toISOString(),
+      bookedByEmployeeId: input.bookedByEmployeeId ?? undefined,
       isNew:            true,
     };
 

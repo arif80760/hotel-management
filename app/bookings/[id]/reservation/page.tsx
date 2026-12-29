@@ -142,6 +142,16 @@ export default async function ReservationPage({ params }: Props) {
             <span className="text-slate-900 font-semibold text-right">
               {booking.status}
             </span>
+            {booking.bookedByEmployeeName && (
+              <>
+                <span className="text-slate-500 uppercase tracking-wide font-semibold">
+                  Booked By
+                </span>
+                <span className="text-slate-900 font-semibold text-right">
+                  {booking.bookedByEmployeeName}
+                </span>
+              </>
+            )}
           </div>
         </div>
 

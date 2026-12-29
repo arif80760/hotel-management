@@ -311,6 +311,40 @@ export async function getAllEmployees(): Promise<Employee[]> {
   return list.map(e => ({ ...e, avatarUrl: e.authUserId ? (avatarById.get(e.authUserId) ?? null) : null }));
 }
 
+/** Minimal shape for attribution dropdowns (Booked By on the booking form). */
+export type EmployeeLite = {
+  id:         string;
+  fullName:   string;
+  designation: string;
+  authUserId: string | null;
+};
+
+/**
+ * Lightweight active-employee list for the Booked By dropdown — no photo
+ * signing, no avatar join (getAllEmployees does both and is far heavier).
+ * Employee count is bounded (single hotel staff list), so no paging needed.
+ */
+export async function getActiveEmployeesLite(): Promise<EmployeeLite[]> {
+  const { data, error } = await supabase
+    .from("employees")
+    .select("id, full_name, designation, auth_user_id")
+    .eq("is_active", true)
+    .order("full_name");
+
+  if (error) {
+    console.error("──────────── [getActiveEmployeesLite] FAILED ────────────");
+    console.error("  message:", error.message, "| code:", error.code);
+    throw new Error(`[getActiveEmployeesLite] ${error.message}`);
+  }
+
+  return (data ?? []).map(r => ({
+    id:          r.id as string,
+    fullName:    r.full_name as string,
+    designation: (r.designation ?? "") as string,
+    authUserId:  (r.auth_user_id ?? null) as string | null,
+  }));
+}
+
 // ─────────────────────────────────────────────────────────────
 // CREATE
 // ─────────────────────────────────────────────────────────────
