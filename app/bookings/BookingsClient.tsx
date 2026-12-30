@@ -23,6 +23,7 @@ import { useSearchParams } from "next/navigation";
 import { useHotel } from "@/contexts/HotelContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { getActiveEmployeesLite, type EmployeeLite } from "@/services/employeesService";
+import EmployeeCombobox from "@/components/EmployeeCombobox";
 import {
   type BookingStatus,
   type BookingRoomStatus,
@@ -3561,25 +3562,19 @@ export default function BookingsClient({ initialRoom, initialSearch = null }: Pr
                 </div>
 
                 {/* Booked By — sales-credit attribution (Employee Sales Report).
-                    Preselects the signed-in user's employee row; any staff may
-                    pick another when entering a booking on someone's behalf. */}
+                    Preselects the signed-in user's employee row; clearing (×)
+                    and picking another is the on-behalf flow. Searchable
+                    combobox (filters name + designation), panel portalled to
+                    body so the modal's overflow can't clip it. */}
                 <div>
                   <label className="block text-[12px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">
                     Booked By
                   </label>
-                  <select
+                  <EmployeeCombobox
+                    employees={activeEmployees}
                     value={form.bookedByEmployeeId}
-                    onChange={e => setField("bookedByEmployeeId", e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-[13.5px] text-slate-800 bg-white border border-slate-200 rounded-lg
-                      focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent transition appearance-none cursor-pointer"
-                  >
-                    <option value="">— Unassigned —</option>
-                    {activeEmployees.map(emp => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.fullName}{emp.designation ? ` (${emp.designation})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={id => setField("bookedByEmployeeId", id)}
+                  />
                 </div>
               </div>
 
