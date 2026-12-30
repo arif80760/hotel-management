@@ -27,10 +27,11 @@
 -- column is added) silently loses them. So:
 --   1. Any future migration that recreates either function MUST end with the
 --      two GRANT lines below (copy them verbatim).
---   2. The repo-side source of truth for the full function bodies is NOT yet
---      committed (grep finds no CREATE FUNCTION for either name under sql/);
---      pull them from pg_get_functiondef() and add them to
---      sql/schema/07-functions.sql WITH these grants appended — follow-up.
+--   2. The full function bodies ARE now in the repo: captured verbatim from
+--      the live database via pg_get_functiondef() on 2026-12-16 into
+--      sql/schema/07-functions.sql, each immediately followed by these
+--      GRANTs. Recreate them from THAT file so the grants travel with the
+--      body.
 --   3. Verification query after any such change (expect 2 rows):
 --        SELECT p.proname
 --          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

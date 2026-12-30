@@ -16,6 +16,12 @@
 --   deny_refund                → 2026-05-09-phase8.5-refund-disbursement.sql
 --   bulk_checkin_booking_rooms → 2026-05-11-bulk-checkin-booking-rooms-rpc.sql
 --   update_booking_total       → 2026-05-08-multi-room-rpc.sql
+--
+-- Public (anon-callable) RPCs used by the website — captured 2026-12-16,
+-- each followed by the GRANT ... TO anon that keeps the booking widget
+-- working (see 2026-12-16-public-rpc-anon-grants.sql):
+--   list_public_categories     → this file (bottom)
+--   check_public_availability  → this file (bottom)
 -- =============================================================
 
 
@@ -322,3 +328,105 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION public.room_occupancy_trend(date, date) TO authenticated, service_role;
+
+
+-- ──────────────────────────────────────────────────────────────
+-- list_public_categories
+-- Active room categories (slug, name, price, sort order) for the public
+-- website's room-type dropdown and the front-desk bot. Read-only, STABLE.
+-- Captured verbatim from the live database via pg_get_functiondef()
+-- on 2026-12-16 (owner postgres, SECURITY DEFINER, search_path=public).
+-- ANON-CALLABLE BY DESIGN: this is one of the two public RPCs the
+-- website (albatross-resort, /api/availability) calls with the anon
+-- key. The GRANT directly below the body is REQUIRED — the 2026-12-06
+-- ACL lockdown revoked EXECUTE from PUBLIC/anon on every function and
+-- removed the default grant, so a DROP+CREATE without it silently
+-- breaks the live booking widget (it did, 2026-12-06 → 2026-12-16; see
+-- 2026-12-16-public-rpc-anon-grants.sql). Keep the body and the GRANT
+-- together whenever this function is recreated.
+-- ──────────────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.list_public_categories()
+ RETURNS TABLE(slug text, display_name text, price numeric, sort_order integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select rc.slug, rc.name, rc.price::numeric, rc.sort_order::int
+  from room_categories rc
+  where rc.is_active = true
+  order by rc.sort_order;
+$function$
+
+GRANT EXECUTE ON FUNCTION public.list_public_categories() TO anon;
+GRANT EXECUTE ON FUNCTION public.list_public_categories() TO authenticated, service_role;
+
+
+-- ──────────────────────────────────────────────────────────────
+-- check_public_availability
+-- Free-room count per active category for a date range (optionally one
+-- category / guest count), excluding inactive rooms and rooms with an
+-- overlapping confirmed or checked-in booking_rooms row. Read-only,
+-- STABLE. Validates dates (not in the past, ≤ 30 nights, 1–20 guests).
+-- Captured verbatim from the live database via pg_get_functiondef()
+-- on 2026-12-16 (owner postgres, SECURITY DEFINER, search_path=public).
+-- ANON-CALLABLE BY DESIGN: this is one of the two public RPCs the
+-- website (albatross-resort, /api/availability) calls with the anon
+-- key. The GRANT directly below the body is REQUIRED — the 2026-12-06
+-- ACL lockdown revoked EXECUTE from PUBLIC/anon on every function and
+-- removed the default grant, so a DROP+CREATE without it silently
+-- breaks the live booking widget (it did, 2026-12-06 → 2026-12-16; see
+-- 2026-12-16-public-rpc-anon-grants.sql). Keep the body and the GRANT
+-- together whenever this function is recreated.
+-- ──────────────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.check_public_availability(p_check_in date, p_check_out date, p_category text DEFAULT NULL::text, p_guests integer DEFAULT NULL::integer)
+ RETURNS TABLE(slug text, display_name text, price numeric, available_rooms integer, max_capacity integer, sort_order integer)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if p_check_in is null or p_check_out is null then
+    raise exception 'Both dates are required';
+  end if;
+  if p_check_in < current_date then
+    raise exception 'Check-in date cannot be in the past';
+  end if;
+  if p_check_out <= p_check_in then
+    raise exception 'Check-out must be after check-in';
+  end if;
+  if p_check_out - p_check_in > 30 then
+    raise exception 'Maximum stay length is 30 nights';
+  end if;
+  if p_guests is not null and (p_guests < 1 or p_guests > 20) then
+    raise exception 'Invalid guest count';
+  end if;
+
+  return query
+  select
+    rc.slug,
+    rc.name as display_name,
+    rc.price::numeric,
+    count(r.id)::int as available_rooms,
+    coalesce(max(r.capacity), 0)::int as max_capacity,
+    rc.sort_order::int
+  from room_categories rc
+  left join rooms r
+    on r.category = rc.slug
+    and r.is_active = true                     -- FIX 2: skip out-of-service rooms
+    and not exists (
+      select 1
+      from booking_rooms br
+      where br.room_id = r.id
+        and br.status in ('confirmed', 'checked_in')
+        and br.check_in_date < p_check_out
+        and br.check_out_date > p_check_in
+    )
+  where rc.is_active = true
+    and (p_category is null or rc.slug = p_category)
+  group by rc.slug, rc.name, rc.price, rc.sort_order
+  order by rc.sort_order;
+end;
+$function$
+
+GRANT EXECUTE ON FUNCTION public.check_public_availability(date, date, text, integer) TO anon;
+GRANT EXECUTE ON FUNCTION public.check_public_availability(date, date, text, integer) TO authenticated, service_role;
